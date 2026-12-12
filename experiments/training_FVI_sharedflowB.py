@@ -47,6 +47,7 @@ nu_fwd, nu_bwd = torch.empty(B, 4), torch.empty(B, 4)
 nu = torch.stack([nu_init[0], nu_init[-1]]).to(device)                   # (2, 4)
 
 eps = torch.randn(args.sample_size, 1, 2, device=device)                 # fixed draws, shared by every image and every step
+n_fallback = 0                                                           # images where L-BFGS failed and Adam took over
 for n in range(B):
     if args.window_steps is not None:
         steps_n = args.steps_zone if args.window_steps[0] <= data["alpha"][n] <= args.window_steps[1] or args.window_steps[0] <= data["alpha"][B - 1 - n] <= args.window_steps[1] else args.steps
@@ -77,17 +78,36 @@ for n in range(B):
     """
 
     #Ooptimisation with BFGS
-    opt = torch.optim.LBFGS([mu, logsig], lr=1.0, max_iter=steps_n, tolerance_grad=1e-7,
+    steps_n = args.steps #fix the number of steps for BFGS
+    opt = torch.optim.LBFGS([mu, logsig], lr=0.1, max_iter=steps_n, tolerance_grad=1e-7,
                             tolerance_change=1e-10, history_size=20, line_search_fn="strong_wolfe")
 
     def closure():
         opt.zero_grad()
-        loss = -elbo_shared_flow(X=X[ids], dec=dec, layers=layers, mu=mu, logsig=logsig,
+        loss = -elbo_shared_flow(X=X[ids], dec=dec, layers=layers, mu=mu, logsig=logsig.clamp(-7, 3),
                                  S=args.sample_size, eps=eps).sum()
         loss.backward()
         return loss
 
-    opt.step(closure)                                              # one call runs up to steps_n iterations
+    nu_start = torch.cat([mu, logsig], dim=1).detach().clone()
+    try:
+        opt.step(closure)
+    except RuntimeError:                                           # line search blew up: restart this image with Adam
+        with torch.no_grad():
+            mu.copy_(nu_start[:, :2]); logsig.copy_(nu_start[:, 2:])
+        adam = torch.optim.Adam([mu, logsig], lr=args.lr)
+        for _ in range(steps_n):
+            loss = -elbo_shared_flow(X=X[ids], dec=dec, layers=layers, mu=mu, logsig=logsig.clamp(-7, 3),
+                                     S=args.sample_size, eps=eps).sum()
+            adam.zero_grad(); loss.backward(); adam.step()
+        n_fallback += 1
+
+    nu = torch.cat([mu, logsig.clamp(-7, 3)], dim=1).detach()
+    nu_fwd[n], nu_bwd[B - 1 - n] = nu[0].cpu(), nu[1].cpu()
+    if n % 50 == 0:
+        with torch.no_grad():
+            validation_loss = elbo_shared_flow(X=X[ids], dec=dec, layers=layers, mu=mu, logsig=logsig.clamp(-7, 3), S=args.sample_size, eps=eps)
+        wandb.log({"image": n, "neg_elbo_fwd": -validation_loss[0].item(), "neg_elbo_bwd": -validation_loss[1].item()})
 
 torch.save({"alpha": data["alpha"], "nu_fwd": nu_fwd, "nu_bwd": nu_bwd}, f"/kaggle/working/{run_name}_nu.pt")
 
@@ -101,6 +121,7 @@ def evaluate(nu):
 elbo_fwd, elbo_bwd = evaluate(nu_fwd), evaluate(nu_bwd)
 
 print(f"mean ELBO: forward {elbo_fwd.mean():.3f}, backward {elbo_bwd.mean():.3f}")
+print(f"Adam fallback on {n_fallback} images out of {B}")
 
 path = f"/kaggle/working/{run_name}.pt"
 torch.save({"alpha": data["alpha"], "nu_fwd": nu_fwd, "nu_bwd": nu_bwd,
