@@ -15,19 +15,18 @@ device = "cuda" if torch.cuda.is_available() else "cpu"
 p = argparse.ArgumentParser()
 p.add_argument("--flow_run", type=str, default="optsharedflow_morph_val0_1_N1000_L8_h32_annA0.7_seed0")
 p.add_argument("--data", type=str, default="morph_val0_1_N1000")
-p.add_argument("--steps", type=int, default=500)              # optimization steps per image
-p.add_argument("--steps_zone", type=int, default=1500)
+p.add_argument("--steps", type=int, default=500)                            #optimization steps per image outside the window
+p.add_argument("--window_steps", type=float, nargs=2, default=None)         # window on which we add steps
+p.add_argument("--steps_zone", type=int, default=1500)                      #amount of steps in the windiw
 p.add_argument("--lr", type=float, default=1e-2)
 p.add_argument("--sample_size", type=int, default=32)
-#p.add_argument("--beta0", type=float, default=0.01)          # likelihood tempering inside each image
-p.add_argument("--anneal_frac_B", type=float, default=0.5)    # fraction of the steps of each image over which beta ramps to 1
 p.add_argument("--seed", type=int, default=0)
 p.add_argument("--project", type=str, default="PGM")
 args = p.parse_args()
 
 torch.manual_seed(args.seed)
 name_vae = "vae_ffg_h100_tanh_seed0"
-run_name = f"cont_{args.flow_run}_steps{args.steps}_annB{args.anneal_frac_B}_S{args.sample_size}"
+run_name = f"cont_{args.flow_run}_steps{args.steps}_S{args.sample_size}_fixedeps"
 run = wandb.init(project=args.project, name=run_name, config=vars(args) | {"model": "fvi_shared_flow_continuation"})
 
 # same data, decoder and frozen flow as step A
@@ -49,8 +48,11 @@ nu = torch.stack([nu_init[0], nu_init[-1]]).to(device)                   # (2, 4
 
 eps = torch.randn(args.sample_size, 1, 2, device=device)                 # fixed draws, shared by every image and every step
 for n in range(B):
-    steps_n = args.steps_zone if 0.15 <= data["alpha"][n] <= 0.6 or 0.15 <= data["alpha"][B - 1 - n] <= 0.6 else args.steps
-    #more steps for alpha in [0.15, 0.6]
+    if args.window_steps is not None:
+        steps_n = args.steps_zone if args.window_steps[0] <= data["alpha"][n] <= args.window_steps[1] or args.window_steps[0] <= data["alpha"][B - 1 - n] <= args.window_steps[1] else args.steps
+    else:
+        steps_n = args.steps
+    #more steps for alpha in window
     ids = [n, B - 1 - n]
     mu = nu[:, :2].clone().requires_grad_(True)
     logsig = nu[:, 2:].clone().requires_grad_(True)
