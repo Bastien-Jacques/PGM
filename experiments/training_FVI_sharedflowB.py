@@ -26,7 +26,7 @@ args = p.parse_args()
 
 torch.manual_seed(args.seed)
 name_vae = "vae_ffg_h100_tanh_seed0"
-run_name = f"cont_{args.flow_run}_steps{args.steps}_S{args.sample_size}_fixedeps_BFGS"
+run_name = f"cont_{args.flow_run}_steps{args.steps}_S{args.sample_size}_BFGS"
 run = wandb.init(project=args.project, name=run_name, config=vars(args) | {"model": "fvi_shared_flow_continuation"})
 
 # same data, decoder and frozen flow as step A
@@ -46,7 +46,7 @@ nu_init = torch.cat([prev["mu"], prev["logsig"]], dim=1)                 # step 
 nu_fwd, nu_bwd = torch.empty(B, 4), torch.empty(B, 4)
 nu = torch.stack([nu_init[0], nu_init[-1]]).to(device)                   # (2, 4)
 
-eps = torch.randn(args.sample_size, 1, 2, device=device)                 # fixed draws, shared by every image and every step
+#eps = torch.randn(args.sample_size, 1, 2, device=device)                 # fixed draws, shared by every image and every step
 n_fallback = 0                                                           # images where L-BFGS failed and Adam took over
 for n in range(B):
     if args.window_steps is not None:
@@ -85,7 +85,7 @@ for n in range(B):
     def closure():
         opt.zero_grad()
         loss = -elbo_shared_flow(X=X[ids], dec=dec, layers=layers, mu=mu, logsig=logsig.clamp(-7, 3),
-                                 S=args.sample_size, eps=eps).sum()
+                                 S=args.sample_size, eps=None).sum()
         loss.backward()
         return loss
 
@@ -98,7 +98,7 @@ for n in range(B):
         adam = torch.optim.Adam([mu, logsig], lr=args.lr)
         for _ in range(steps_n):
             loss = -elbo_shared_flow(X=X[ids], dec=dec, layers=layers, mu=mu, logsig=logsig.clamp(-7, 3),
-                                     S=args.sample_size, eps=eps).sum()
+                                     S=args.sample_size, eps=None).sum()
             adam.zero_grad(); loss.backward(); adam.step()
         n_fallback += 1
 
@@ -106,7 +106,7 @@ for n in range(B):
     nu_fwd[n], nu_bwd[B - 1 - n] = nu[0].cpu(), nu[1].cpu()
     if n % 50 == 0:
         with torch.no_grad():
-            validation_loss = elbo_shared_flow(X=X[ids], dec=dec, layers=layers, mu=mu, logsig=logsig.clamp(-7, 3), S=args.sample_size, eps=eps)
+            validation_loss = elbo_shared_flow(X=X[ids], dec=dec, layers=layers, mu=mu, logsig=logsig.clamp(-7, 3), S=args.sample_size, eps=None)
         wandb.log({"image": n, "neg_elbo_fwd": -validation_loss[0].item(), "neg_elbo_bwd": -validation_loss[1].item()})
 
 torch.save({"alpha": data["alpha"], "nu_fwd": nu_fwd, "nu_bwd": nu_bwd}, f"/kaggle/working/{run_name}_nu.pt")
