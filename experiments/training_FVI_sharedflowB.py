@@ -26,7 +26,7 @@ args = p.parse_args()
 
 torch.manual_seed(args.seed)
 name_vae = "vae_ffg_h100_tanh_seed0"
-run_name = f"cont_{args.flow_run}_steps{args.steps}_S{args.sample_size}_fixedeps"
+run_name = f"cont_{args.flow_run}_steps{args.steps}_S{args.sample_size}_fixedeps_BFGS"
 run = wandb.init(project=args.project, name=run_name, config=vars(args) | {"model": "fvi_shared_flow_continuation"})
 
 # same data, decoder and frozen flow as step A
@@ -56,6 +56,9 @@ for n in range(B):
     ids = [n, B - 1 - n]
     mu = nu[:, :2].clone().requires_grad_(True)
     logsig = nu[:, 2:].clone().requires_grad_(True)
+
+    # Optimisation with Adam and scheduler
+    """"
     opt = torch.optim.Adam([mu, logsig], lr=args.lr)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=steps_n, eta_min=args.lr / 100)
     for step in range(steps_n):
@@ -71,6 +74,20 @@ for n in range(B):
         with torch.no_grad():
             validation_loss = elbo_shared_flow(X=X[ids], dec=dec, layers=layers, mu=mu, logsig=logsig, S=args.sample_size, eps=eps)
         wandb.log({"image": n, "neg_elbo_fwd": -validation_loss[0].item(), "neg_elbo_bwd": -validation_loss[1].item()})
+    """
+
+    #Ooptimisation with BFGS
+    opt = torch.optim.LBFGS([mu, logsig], lr=1.0, max_iter=steps_n, tolerance_grad=1e-7,
+                            tolerance_change=1e-10, history_size=20, line_search_fn="strong_wolfe")
+
+    def closure():
+        opt.zero_grad()
+        loss = -elbo_shared_flow(X=X[ids], dec=dec, layers=layers, mu=mu, logsig=logsig,
+                                 S=args.sample_size, eps=eps).sum()
+        loss.backward()
+        return loss
+
+    opt.step(closure)                                              # one call runs up to steps_n iterations
 
 torch.save({"alpha": data["alpha"], "nu_fwd": nu_fwd, "nu_bwd": nu_bwd}, f"/kaggle/working/{run_name}_nu.pt")
 
