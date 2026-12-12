@@ -2,7 +2,7 @@
 from the previous image. This is step B of the shared-flow F-VI, with a hot start: the optimization
 of nu_n starts at nu_{n-1}, with likelihood tempering inside each image."""
 import argparse
-
+import os
 import torch
 import wandb
 
@@ -19,7 +19,7 @@ p.add_argument("--steps", type=int, default=500)              # optimization ste
 p.add_argument("--steps_zone", type=int, default=1500)
 p.add_argument("--lr", type=float, default=1e-2)
 p.add_argument("--sample_size", type=int, default=32)
-p.add_argument("--beta0", type=float, default=0.01)           # likelihood tempering inside each image
+#p.add_argument("--beta0", type=float, default=0.01)          # likelihood tempering inside each image
 p.add_argument("--anneal_frac_B", type=float, default=0.5)    # fraction of the steps of each image over which beta ramps to 1
 p.add_argument("--seed", type=int, default=0)
 p.add_argument("--project", type=str, default="PGM")
@@ -27,13 +27,13 @@ args = p.parse_args()
 
 torch.manual_seed(args.seed)
 name_vae = "vae_ffg_h100_tanh_seed0"
-run_name = f"cont_{args.flow_run}_steps{args.steps}_annB{args.anneal_frac_B}"
+run_name = f"cont_{args.flow_run}_steps{args.steps}_annB{args.anneal_frac_B}_S{args.sample_size}"
 run = wandb.init(project=args.project, name=run_name, config=vars(args) | {"model": "fvi_shared_flow_continuation"})
 
 # same data, decoder and frozen flow as step A
 data = load_dataset(args.data)
 X = data["X"].to(device)
-B = X.shape[0]
+B = X.shape[0] #amount of images in the dataset
 _, dec = load_vae(name_vae, hidden_dim_enc=[100], hidden_dim_dec=[100], latent_dim=2, act="tanh", input_dim=784)
 dec = dec.to(device).requires_grad_(False)
 
@@ -46,6 +46,8 @@ nu_init = torch.cat([prev["mu"], prev["logsig"]], dim=1)                 # step 
 # forward sweep (image n) and backward sweep (image B-1-n) optimized together as a batch of 2
 nu_fwd, nu_bwd = torch.empty(B, 4), torch.empty(B, 4)
 nu = torch.stack([nu_init[0], nu_init[-1]]).to(device)                   # (2, 4)
+
+eps = torch.randn(args.sample_size, 1, 2, device=device)                 # fixed draws, shared by every image and every step
 for n in range(B):
     steps_n = args.steps_zone if 0.15 <= data["alpha"][n] <= 0.6 or 0.15 <= data["alpha"][B - 1 - n] <= 0.6 else args.steps
     #more steps for alpha in [0.15, 0.6]
@@ -55,8 +57,8 @@ for n in range(B):
     opt = torch.optim.Adam([mu, logsig], lr=args.lr)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=steps_n, eta_min=args.lr / 100)
     for step in range(steps_n):
-        beta = min(1.0, args.beta0 + (1 - args.beta0) * step / (args.anneal_frac_B * args.steps))
-        loss = -elbo_shared_flow(X[ids], dec, layers, mu, logsig, args.sample_size, beta).sum()
+        #beta = min(1.0, args.beta0 + (1 - args.beta0) * step / (args.anneal_frac_B * args.steps))
+        loss = -elbo_shared_flow(X=X[ids], dec=dec, layers=layers, mu=mu, logsig=logsig, S=args.sample_size, eps=eps).sum()
         opt.zero_grad()
         loss.backward()
         opt.step()
@@ -65,8 +67,8 @@ for n in range(B):
     nu_fwd[n], nu_bwd[B - 1 - n] = nu[0].cpu(), nu[1].cpu()
     if n % 50 == 0:
         with torch.no_grad():
-            e = elbo_shared_flow(X[ids], dec, layers, mu, logsig, S=200)
-        wandb.log({"image": n, "neg_elbo_fwd": -e[0].item(), "neg_elbo_bwd": -e[1].item()})
+            validation_loss = elbo_shared_flow(X=X[ids], dec=dec, layers=layers, mu=mu, logsig=logsig, S=args.sample_size, eps=eps)
+        wandb.log({"image": n, "neg_elbo_fwd": -validation_loss[0].item(), "neg_elbo_bwd": -validation_loss[1].item()})
 
 torch.save({"alpha": data["alpha"], "nu_fwd": nu_fwd, "nu_bwd": nu_bwd}, f"/kaggle/working/{run_name}_nu.pt")
 

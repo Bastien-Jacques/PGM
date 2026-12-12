@@ -1,4 +1,9 @@
 """Morphing analysis: the map alpha -> nu*(x_alpha) of the optimal FFG versus the encoder, in the latent plane and through W2."""
+
+
+### Vieux code ###
+
+
 import os
 
 import matplotlib.pyplot as plt

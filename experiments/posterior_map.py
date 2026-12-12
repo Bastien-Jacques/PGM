@@ -1,4 +1,7 @@
 """True posteriors of several images on the same latent plane, to choose pairs for the morphing."""
+
+
+### Old Code ###
 import math
 
 import matplotlib.pyplot as plt
@@ -33,7 +36,8 @@ def draw(ax, g, dens, color):
 
 
 def main(idxs, split="val", same_plot=True):
-    _, dec = load_vae(vae, hidden_dims, latent_dim, act, input_dim)
+    _, dec = load_vae(vae, hidden_dim_enc=hidden_dims, hidden_dim_dec=hidden_dims,
+                      latent_dim=latent_dim, act=act, input_dim=input_dim)
     X = load_dataset("mnist_bin")[split][idxs]
     post, means, g = posteriors(X, dec)
     colors = plt.cm.tab20(np.linspace(0, 1, len(idxs)))
