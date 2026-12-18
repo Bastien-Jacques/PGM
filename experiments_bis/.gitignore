@@ -1,0 +1,4 @@
+# produced by the scripts
+outputs*/
+data/
+wandb/
