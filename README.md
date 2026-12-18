@@ -32,7 +32,7 @@ grid, so every gap is exact (no IWAE or AIS estimate).
 ![Reconstructions of the VAE](figures_local/recon_ffg_vae_ffg_h100_tanh_seed0_val.png)
 *Validation images and their reconstructions by the reference VAE with a 2D latent space.*
  
-![Figure 2 of Cremer et al. reproduced](figures_local/fig2_vae_ffg_h100_tanh_seed0_val.png)
+![Figure 2 of Cremer et al. reproduced](figures_local/fig2.png)
 *Exact posterior (green) and its approximations (blue) on 7 validation images: amortized FFG,
 optimal FFG and optimal flow. The first images have simple posteriors, the last ones are bimodal
 or banana-shaped.*
