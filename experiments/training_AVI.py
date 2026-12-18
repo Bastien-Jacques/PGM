@@ -1,5 +1,6 @@
 """A-VI with a frozen decoder: train a new encoder on a dataset artifact (MNIST or a morphing path),
-in the FFG family or in the shared-flow family q = T# N(mu, sigma^2) with T frozen."""
+in the FFG family or in the shared-flow family q = T# N(mu, sigma^2) with T frozen. We used this code to produce
+the figures of how the encoders fit the FVI paremeters depending if FFG or Flow is used."""
 import argparse
 import os
 
@@ -14,7 +15,7 @@ device = "cuda" if torch.cuda.is_available() else "cpu"
 
 # parameters
 p = argparse.ArgumentParser()
-p.add_argument("--data", type=str, default="morph_val0_1_N1000")             # "mnist_bin" or a morphing path artifact
+p.add_argument("--data", type=str, default="mnist_bin")             # "mnist_bin" or a morphing path artifact
 p.add_argument("--hidden_dim_enc", type=int, nargs="+", default=[100])       # architecture of the new encoder
 p.add_argument("--latent_dim", type=int, default=2)
 p.add_argument("--act", type=str, default="tanh", choices=["tanh", "relu", "elu"])

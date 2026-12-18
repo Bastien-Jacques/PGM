@@ -1,4 +1,5 @@
-## This code enables the compute of the true posterior and likelihood for a 2D latent space
+""" This code enables the compute of the true posterior and likelihood for a 2D latent space by building a grid
+where the latent variables are sampled from."""
 import math as m
 import torch
 import torch.nn.functional as F

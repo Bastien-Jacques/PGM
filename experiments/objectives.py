@@ -1,3 +1,5 @@
+"""This code contains all the objectives function (ELBO) for the FFG runs and flow runs"""
+
 import math as m
 import os
 import torch
