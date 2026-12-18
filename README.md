@@ -42,8 +42,6 @@ Lipschitz function, and it cannot follow a discontinuous target.
 
 ### Protocol
 
-![Protocol](docs/protocol.png)
-
 - **Model.** A VAE with a 2D latent space trained on binarized MNIST (one hidden layer of size
   100, tanh). Its decoder is then **frozen**.
 - **Morphing path.** $x_\alpha = (1-\alpha)\,x_0 + \alpha\,x_N$ between a 3 ($x_0$) and a 2 ($x_N$),
@@ -51,6 +49,7 @@ Lipschitz function, and it cannot follow a discontinuous target.
   from the mode of the 3 to the mode of the 2 at $\alpha_c \approx 0.33$.
 - **Two variational families, same encoders.**
   - **FFG**: $q_\nu = \mathcal N(\mu, \mathrm{diag}\,\sigma^2)$, $\nu = (\mu, \log\sigma)$.
+  
   - **Shared flow**: $q_\nu = T_\#\,\mathcal N(\mu, \mathrm{diag}\,\sigma^2)$, with $T$ a RealNVP
     (8 affine coupling layers) learned by F-VI on the path and then **frozen**. Since $T$ is frozen
     and does not depend on $x$, the encoder has exactly the same trainable parameters in both
@@ -100,39 +99,39 @@ alternative to the explanation of Cremer et al. [1].
 A single path, a 2D latent space, and a decoder trained with an FFG encoder and then frozen. The
 conjecture is supported empirically but not proved in this setting.
 
-## 4. What comes next
+## 4. Setup
 
-### Theory
+The code is in [`experiments_bis/`](experiments_bis/). It runs on CPU and needs no account
+(logging to Weights & Biases is optional, with `--wandb`).
 
-Working notes: [`paper/Notes-thm-PGM.pdf`](paper/Notes-thm-PGM.pdf).
+```bash
+git clone https://github.com/Bastien-Jacques/PGM.git
+cd PGM/experiments_bis
+pip install -r requirements.txt
+```
 
-- **Lemma 1 (gap identity).** In a simple hierarchical model, the amortization gap is the infimum
-  over the encoder class of a sum of per-datapoint excess KL divergences, both at a fixed decoder
-  and over a decoder class.
-- **Theorem 3 ($N$-independent bound).** If the F-VI decoder stabilizes as $N$ grows, the
-  per-datapoint gap of any fixed encoder class is asymptotically bounded by a population quantity
-  that does not depend on $N$, with no condition on the size of the class. A quantitative version
-  of the observation of Margossian & Blei [2].
-- **Theorem 7 (Lipschitz lower bound).** At a fixed decoder, when the optimal parameters jump
-  between separated basins, every $\Lambda$-Lipschitz encoder pays a per-datapoint gap of at least
-  $\min(c/\Lambda,\ c')$, where $c$ is set by the height of the barrier between the basins and $c'$
-  by the cost of the wrong basin. This is the general form of our conjecture.
-- **Next steps.** Finalize the proofs, and relate the constants of Theorem 7 to the one measured
-  on the morphing path ($c \approx 46$).
+**Quick check** (about 35 min on CPU, plus the MNIST download): runs every step with few
+iterations, to check that the pipeline works. The numbers are not meaningful.
 
-Together: **the size of an encoder need not grow with $N$, but its Lipschitz constant must grow as
-$1/\varepsilon$ to reach a per-datapoint gap $\varepsilon$ when the optimal map jumps.**
+```bash
+python run_all.py --quick
+```
 
-### Experiments
+**Full pipeline**, one stage at a time (CPU times measured on a laptop):
 
-- **Accommodation.** With a jointly trained decoder, does the decoder reshape its posteriors and
-  remove the jump? And at which cost in likelihood, measured by
-  $\mathcal G_{ac}(\theta) = \mathbb E_x\big[\log p_{\hat\theta_{ML}}(x) - \log p_\theta(x)\big]$?
-- **Beyond one path.** Other pairs of digits, larger latent spaces, and real data.
+| Stage | Command | What it produces | Time |
+|---|---|---|---|
+| data | `python run_all.py --stages data` | binarized MNIST, morphing path | < 1 min |
+| vae | `python run_all.py --stages vae` | the VAE with a 2D latent space | 45 min |
+| fig2 | `python run_all.py --stages fig2` | Figure 2 of Cremer et al. | 10 min |
+| morph | `python run_all.py --stages morph` | F-VI with an FFG on the path | 20 h |
+| sharedflow | `python run_all.py --stages sharedflow` | the shared flow $T$ and its F-VI solutions | 5 h |
+| avi | `python run_all.py --stages avi` | the encoders, gap vs $\hat\kappa$, FFG vs flow | 60 h (10 h with `--seeds 0`) |
 
-## 5. Setup
-
-*To be completed.*
+Results are saved in `experiments_bis/outputs/` (runs as `.pt` files, figures in
+`outputs/figures/`). A run that already exists is not recomputed. Each script can also be run
+alone; see [`experiments_bis/README.md`](experiments_bis/README.md) for the list of scripts and
+their options.
 
 ## References
 
