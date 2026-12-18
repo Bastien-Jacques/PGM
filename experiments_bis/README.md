@@ -10,8 +10,8 @@ Cremer et al.). In 2D, the exact posterior $p(z\mid x)$ and $\log p(x)$ are comp
 every gap is computed exactly, without IWAE or AIS.
 
 This folder runs on its own: the datasets and the trained models are produced by the scripts and stored on
-disk. No account is needed. (The folder `../experiments` holds the authors' working version, which loads its
-inputs from a private Weights & Biases project.)
+disk. No account is needed. (The folder `../experiments` holds my working version, which loads its
+inputs from my private Weights & Biases account.)
 
 ## Installation
 
