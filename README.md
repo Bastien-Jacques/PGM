@@ -50,7 +50,7 @@ Lipschitz function, and it cannot follow a discontinuous target.
 - **Two variational families, same encoders.**
   - **FFG**: $q_\nu = \mathcal N(\mu, \mathrm{diag}\,\sigma^2)$, $\nu = (\mu, \log\sigma)$.
   
-  - **Shared flow**: $q_\nu = T_\#\,\mathcal N(\mu, \mathrm{diag}\,\sigma^2)$, with $T$ a RealNVP
+  - **Shared flow**: $q_\nu = T\mathcal N(\mu, \mathrm{diag}\,\sigma^2)$, with $T$ a RealNVP
     (8 affine coupling layers) learned by F-VI on the path and then **frozen**. Since $T$ is frozen
     and does not depend on $x$, the encoder has exactly the same trainable parameters in both
     families.
@@ -66,8 +66,8 @@ An FFG is unimodal, so $\nu^\star$ **jumps** at $\alpha_c$ from one mode to the 
 encoder has to cross a **corridor** between the two, where it fits neither mode: the local gap
 reaches about **120 nats**.
 
-Let $\kappa$ be the Lipschitz constant of the encoder, $D = \|\nu^\star_{k+1} - \nu^\star_k\|_2$
-the size of the jump and $\ell = \|x_N - x_0\|_2$ the length of the path.
+Let $\kappa$ be the Lipschitz constant of the encoder, $D = ||\nu^\star_{k+1} - \nu^\star_k||_2$
+the size of the jump and $\ell = ||x_N - x_0||_2$ the length of the path.
 
 - **Proposition (necessary condition).** If $\kappa < \kappa^\star = DN/\ell$, then the path-averaged
   gap $\bar{\mathcal G}_{am} > 0$. *Proof:* a zero gap forces $f(x_n) = \nu^\star_n$ for every $n$,
